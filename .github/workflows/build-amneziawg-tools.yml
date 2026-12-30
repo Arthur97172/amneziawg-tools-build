@@ -1,0 +1,267 @@
+name: Build amneziawg-tools Core
+
+on:
+  schedule:
+    - cron: '0 17 */3 * *'  # 每3日凌晨1点执行，检查官方是否有新版本
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "忽略版本检测，强制编译并发布"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README*'
+      - 'LICENSE'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: amneziawg-tools-build-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: amnezia-vpn/amneziawg-tools
+  OPENWRT_TOOLCHAIN_BASE: https://downloads.openwrt.org/releases/24.10.0/targets
+  ZIG_VERSION: 0.14.1
+
+jobs:
+  check-version:
+    name: 检测版本更新
+    runs-on: ubuntu-24.04
+    outputs:
+      need_build: ${{ steps.compare.outputs.need_build }}
+      latest_version: ${{ steps.latest.outputs.version }}
+      current_version: ${{ steps.current.outputs.version }}
+    steps:
+      - name: 拉取仓库代码（含全部标签）
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: 读取本仓库最新标签版本
+        id: current
+        run: |
+          CURRENT=$(git tag --list 'v*' --sort=-v:refname | head -n1 | sed 's/^v//')
+          if [ -z "$CURRENT" ]; then
+            CURRENT="0.0.0"
+          fi
+          echo "当前仓库最新标签版本: $CURRENT"
+          echo "version=$CURRENT" >> "$GITHUB_OUTPUT"
+
+      - name: 查询官方最新发行版本
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST_TAG=$(curl -fsSL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest" | jq -r '.tag_name')
+          if [ -z "$LATEST_TAG" ] || [ "$LATEST_TAG" = "null" ]; then
+            echo "无法获取官方最新发行版本" >&2
+            exit 1
+          fi
+          LATEST=${LATEST_TAG#v}
+          echo "官方最新版本: $LATEST"
+          echo "version=$LATEST" >> "$GITHUB_OUTPUT"
+
+      - name: 比较版本决定是否需要编译
+        id: compare
+        run: |
+          if [ "${{ steps.current.outputs.version }}" != "${{ steps.latest.outputs.version }}" ] || [ "${{ inputs.force_build }}" = "true" ]; then
+            echo "检测到更新，或手动强制编译，需要触发编译发布"
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "版本一致，无需编译"
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: 编译 ${{ matrix.arch_name }}
+    needs: check-version
+    if: needs.check-version.outputs.need_build == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ---- Zig + musl 静态交叉编译 ----
+          - { arch_name: x86_64, builder: zig, target: x86_64-linux-musl }
+          - { arch_name: aarch64, builder: zig, target: aarch64-linux-musl }
+          - { arch_name: armv7l, builder: zig, target: arm-linux-musleabihf }
+          - { arch_name: mips64-softfloat, builder: zig, target: mips64-linux-muslabi64 }
+          - { arch_name: mips64el-softfloat, builder: zig, target: mips64el-linux-muslabi64 }
+          - { arch_name: riscv64, builder: zig, target: riscv64-linux-musl }
+          - { arch_name: loongarch64, builder: zig, target: loongarch64-linux-musl }
+          # ---- OpenWrt 官方工具链（32 位 MIPS musl；Zig 缺少对应头文件） ----
+          - { arch_name: mips-softfloat, builder: openwrt, toolchain: ath79/generic/openwrt-toolchain-24.10.0-ath79-generic_gcc-13.3.0_musl.Linux-x86_64.tar.zst }
+          - { arch_name: mipsel-softfloat, builder: openwrt, toolchain: ramips/mt7621/openwrt-toolchain-24.10.0-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst }
+    steps:
+      - name: 拉取本仓库代码
+        uses: actions/checkout@v5
+
+      - name: 拉取 amneziawg-tools 官方源码
+        env:
+          VERSION: ${{ needs.check-version.outputs.latest_version }}
+        run: |
+          git clone --depth 1 --branch "v${VERSION}" \
+            "https://github.com/${UPSTREAM_REPO}.git" amneziawg-tools-src
+
+      - name: 安装 Zig 编译器
+        if: matrix.builder == 'zig'
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/zig"
+          curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
+            -o /tmp/zig.tar.xz
+          tar -xJf /tmp/zig.tar.xz -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/zig/zig" version
+
+      - name: 安装 OpenWrt 官方 musl 工具链
+        if: matrix.builder == 'openwrt'
+        env:
+          TOOLCHAIN_PATH: ${{ matrix.toolchain }}
+        run: |
+          set -e
+          command -v zstd >/dev/null 2>&1 || {
+            sudo apt-get update -y
+            sudo apt-get install -y zstd
+          }
+          curl -fsSL "${OPENWRT_TOOLCHAIN_BASE}/${TOOLCHAIN_PATH}" -o /tmp/openwrt-toolchain.tar.zst
+          mkdir -p "$RUNNER_TEMP/openwrt-toolchain"
+          tar --zstd -xf /tmp/openwrt-toolchain.tar.zst -C "$RUNNER_TEMP/openwrt-toolchain"
+          CC=$(find "$RUNNER_TEMP/openwrt-toolchain" -type f -name '*-openwrt-linux-musl-gcc' | head -n1)
+          if [ -z "$CC" ]; then
+            echo "OpenWrt 交叉编译器未找到" >&2
+            exit 1
+          fi
+          echo "$(dirname "$CC")" >> "$GITHUB_PATH"
+          echo "OPENWRT_CC=$CC" >> "$GITHUB_ENV"
+          "$CC" --version | head -n1
+
+      - name: 交叉编译 amneziawg-tools
+        working-directory: amneziawg-tools-src/src
+        env:
+          VERSION: ${{ needs.check-version.outputs.latest_version }}
+          BUILDER: ${{ matrix.builder }}
+          ZIG_TARGET: ${{ matrix.target }}
+        run: |
+          set -e
+          if [ "$BUILDER" = "zig" ]; then
+            CC="zig cc -target ${ZIG_TARGET}"
+          else
+            CC="$OPENWRT_CC"
+          fi
+          echo "CC=$CC"
+          make clean >/dev/null 2>&1 || true
+          make PLATFORM=linux CC="$CC" LDFLAGS="-static -s" -j"$(nproc)"
+          file wg
+          if readelf -l wg | grep -q 'INTERP'; then
+            echo "产物不是静态链接的二进制文件" >&2
+            exit 1
+          fi
+          if ! strings wg | grep -Fx "$VERSION" >/dev/null; then
+            echo "产物中未找到版本号 $VERSION" >&2
+            exit 1
+          fi
+          if [ "${{ matrix.arch_name }}" = "x86_64" ]; then
+            ./wg --version
+          fi
+
+      - name: 打包产物
+        env:
+          VERSION: ${{ needs.check-version.outputs.latest_version }}
+        run: |
+          set -e
+          PKG_DIR="amneziawg-tools_${VERSION}_linux-${{ matrix.arch_name }}"
+          mkdir -p "$PKG_DIR"
+          cp amneziawg-tools-src/src/wg "$PKG_DIR/awg"
+          cp files/amneziawg_watchdog "$PKG_DIR/amneziawg_watchdog"
+          cp files/amneziawg.sh "$PKG_DIR/amneziawg.sh"
+          cp amneziawg-tools-src/COPYING "$PKG_DIR/COPYING"
+          cp LICENSE "$PKG_DIR/LICENSE"
+          chmod 755 "$PKG_DIR/awg" "$PKG_DIR/amneziawg_watchdog" "$PKG_DIR/amneziawg.sh"
+          tar -czf "${PKG_DIR}.tar.gz" "$PKG_DIR"
+          sha256sum "${PKG_DIR}.tar.gz" > "${PKG_DIR}.tar.gz.sha256"
+          ls -lh "${PKG_DIR}.tar.gz"
+
+      - name: 上传编译产物
+        uses: actions/upload-artifact@v6
+        with:
+          name: amneziawg-tools-${{ matrix.arch_name }}
+          path: |
+            amneziawg-tools_*.tar.gz
+            amneziawg-tools_*.tar.gz.sha256
+          retention-days: 7
+
+  release:
+    name: 发布 Release
+    needs: [check-version, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 拉取仓库代码
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: 下载全部编译产物
+        uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+
+      - name: 整理发布文件
+        run: |
+          set -e
+          mkdir -p release
+          find artifacts -type f -name "*.tar.gz" -exec cp {} release/ \;
+          (cd release && sha256sum *.tar.gz > SHA256SUMS)
+          ls -al release
+
+      - name: 创建并推送新标签
+        env:
+          VERSION: ${{ needs.check-version.outputs.latest_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
+            echo "标签 v${VERSION} 已存在，跳过创建"
+          else
+            git tag -a "v${VERSION}" -m "amneziawg-tools v${VERSION} 自动编译发布"
+            git push origin "v${VERSION}"
+          fi
+
+      - name: 生成 Release Notes
+        run: |
+          {
+            echo "## amneziawg-tools v${{ needs.check-version.outputs.latest_version }} 全架构自动编译"
+            echo ""
+            echo "- 上游源码: https://github.com/amnezia-vpn/amneziawg-tools"
+            echo "- 协议脚本与 watchdog: https://github.com/amnezia-vpn/amneziawg-openwrt"
+            echo "- 本次更新时间(UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
+            echo ""
+            echo "包含以下架构的 amneziawg-tools 静态 musl 二进制文件 (linux)："
+            echo ""
+            for f in release/amneziawg-tools_*.tar.gz; do
+              echo "- $(basename "$f")"
+            done
+            echo ""
+            echo "每个压缩包包含 awg、amneziawg_watchdog、amneziawg.sh 和许可证文件。"
+            echo ""
+          } > release_notes.md
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.check-version.outputs.latest_version }}
+          name: amneziawg-tools v${{ needs.check-version.outputs.latest_version }}
+          body_path: release_notes.md
+          files: |
+            release/amneziawg-tools_*.tar.gz
+            release/SHA256SUMS
+          make_latest: true
