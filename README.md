@@ -32,19 +32,15 @@
 
 ### 支持架构
 
-| 架构 | 包名 | 编译方式 |
-|-------------|---------|---------|
-| x86_64 | amneziawg-tools_*_linux-x86_64.tar.gz | Zig + musl |
-| aarch64 | amneziawg-tools_*_linux-aarch64.tar.gz | Zig + musl |
-| armv7l | amneziawg-tools_*_linux-armv7l.tar.gz | Zig + musl |
-| mips-softfloat | amneziawg-tools_*_linux-mips-softfloat.tar.gz | OpenWrt 工具链 |
-| mipsel-softfloat | amneziawg-tools_*_linux-mipsel-softfloat.tar.gz | OpenWrt 工具链 |
-| mips64-softfloat | amneziawg-tools_*_linux-mips64-softfloat.tar.gz | Zig + musl |
-| mips64el-softfloat | amneziawg-tools_*_linux-mips64el-softfloat.tar.gz | Zig + musl |
-| riscv64 | amneziawg-tools_*_linux-riscv64.tar.gz | Zig + musl |
-| loongarch64 | amneziawg-tools_*_linux-loongarch64.tar.gz | Zig + musl |
-
-> 32 位 MIPS 使用 OpenWrt 24.10 官方 musl 工具链编译；其余架构使用 Zig 0.14.1 的 musl 目标静态编译。
+| 架构 | 包名 |
+|-------------|---------|
+| x86_64 | amneziawg-tools_*_linux-x86_64.tar.gz |
+| aarch64 | amneziawg-tools_*_linux-aarch64.tar.gz |
+| armv7l | amneziawg-tools_*_linux-armv7l.tar.gz |
+| mips64-softfloat | amneziawg-tools_*_linux-mips64-softfloat.tar.gz |
+| mips64el-softfloat | amneziawg-tools_*_linux-mips64el-softfloat.tar.gz |
+| riscv64 | amneziawg-tools_*_linux-riscv64.tar.gz |
+| loongarch64 | amneziawg-tools_*_linux-loongarch64.tar.gz |
 
 ### 压缩包内容
 

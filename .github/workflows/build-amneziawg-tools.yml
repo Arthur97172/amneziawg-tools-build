@@ -26,7 +26,6 @@ concurrency:
 
 env:
   UPSTREAM_REPO: amnezia-vpn/amneziawg-tools
-  OPENWRT_TOOLCHAIN_BASE: https://downloads.openwrt.org/releases/24.10.0/targets
   ZIG_VERSION: 0.14.1
 
 jobs:
@@ -98,9 +97,6 @@ jobs:
           - { arch_name: mips64el-softfloat, builder: zig, target: mips64el-linux-muslabi64 }
           - { arch_name: riscv64, builder: zig, target: riscv64-linux-musl }
           - { arch_name: loongarch64, builder: zig, target: loongarch64-linux-musl }
-          # ---- OpenWrt 官方工具链（32 位 MIPS musl；Zig 缺少对应头文件） ----
-          - { arch_name: mips-softfloat, builder: openwrt, toolchain: ath79/generic/openwrt-toolchain-24.10.0-ath79-generic_gcc-13.3.0_musl.Linux-x86_64.tar.zst }
-          - { arch_name: mipsel-softfloat, builder: openwrt, toolchain: ramips/mt7621/openwrt-toolchain-24.10.0-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst }
     steps:
       - name: 拉取本仓库代码
         uses: actions/checkout@v5
@@ -113,7 +109,6 @@ jobs:
             "https://github.com/${UPSTREAM_REPO}.git" amneziawg-tools-src
 
       - name: 安装 Zig 编译器
-        if: matrix.builder == 'zig'
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/zig"
@@ -123,41 +118,14 @@ jobs:
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/zig/zig" version
 
-      - name: 安装 OpenWrt 官方 musl 工具链
-        if: matrix.builder == 'openwrt'
-        env:
-          TOOLCHAIN_PATH: ${{ matrix.toolchain }}
-        run: |
-          set -e
-          command -v zstd >/dev/null 2>&1 || {
-            sudo apt-get update -y
-            sudo apt-get install -y zstd
-          }
-          curl -fsSL "${OPENWRT_TOOLCHAIN_BASE}/${TOOLCHAIN_PATH}" -o /tmp/openwrt-toolchain.tar.zst
-          mkdir -p "$RUNNER_TEMP/openwrt-toolchain"
-          tar --zstd -xf /tmp/openwrt-toolchain.tar.zst -C "$RUNNER_TEMP/openwrt-toolchain"
-          CC=$(find "$RUNNER_TEMP/openwrt-toolchain" -type f -name '*-openwrt-linux-musl-gcc' | head -n1)
-          if [ -z "$CC" ]; then
-            echo "OpenWrt 交叉编译器未找到" >&2
-            exit 1
-          fi
-          echo "$(dirname "$CC")" >> "$GITHUB_PATH"
-          echo "OPENWRT_CC=$CC" >> "$GITHUB_ENV"
-          "$CC" --version | head -n1
-
       - name: 交叉编译 amneziawg-tools
         working-directory: amneziawg-tools-src/src
         env:
           VERSION: ${{ needs.check-version.outputs.latest_version }}
-          BUILDER: ${{ matrix.builder }}
           ZIG_TARGET: ${{ matrix.target }}
         run: |
           set -e
-          if [ "$BUILDER" = "zig" ]; then
-            CC="zig cc -target ${ZIG_TARGET}"
-          else
-            CC="$OPENWRT_CC"
-          fi
+          CC="zig cc -target ${ZIG_TARGET}"
           echo "CC=$CC"
           make clean >/dev/null 2>&1 || true
           make PLATFORM=linux CC="$CC" LDFLAGS="-static -s" -j"$(nproc)"

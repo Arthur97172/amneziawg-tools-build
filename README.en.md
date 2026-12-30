@@ -30,19 +30,15 @@ The LuCI app can update amneziawg-tools online from **Overview → Core operatio
 
 ### Supported Architectures
 
-| Architecture | Package | Build method |
-|-------------|---------|---------|
-| x86_64 | amneziawg-tools_*_linux-x86_64.tar.gz | Zig + musl |
-| aarch64 | amneziawg-tools_*_linux-aarch64.tar.gz | Zig + musl |
-| armv7l | amneziawg-tools_*_linux-armv7l.tar.gz | Zig + musl |
-| mips-softfloat | amneziawg-tools_*_linux-mips-softfloat.tar.gz | OpenWrt toolchain |
-| mipsel-softfloat | amneziawg-tools_*_linux-mipsel-softfloat.tar.gz | OpenWrt toolchain |
-| mips64-softfloat | amneziawg-tools_*_linux-mips64-softfloat.tar.gz | Zig + musl |
-| mips64el-softfloat | amneziawg-tools_*_linux-mips64el-softfloat.tar.gz | Zig + musl |
-| riscv64 | amneziawg-tools_*_linux-riscv64.tar.gz | Zig + musl |
-| loongarch64 | amneziawg-tools_*_linux-loongarch64.tar.gz | Zig + musl |
-
-> 32-bit MIPS is built with the official OpenWrt 24.10 musl toolchain; other architectures use Zig 0.14.1 musl targets with static linking.
+| Architecture | Package |
+|-------------|---------|
+| x86_64 | amneziawg-tools_*_linux-x86_64.tar.gz |
+| aarch64 | amneziawg-tools_*_linux-aarch64.tar.gz |
+| armv7l | amneziawg-tools_*_linux-armv7l.tar.gz |
+| mips64-softfloat | amneziawg-tools_*_linux-mips64-softfloat.tar.gz |
+| mips64el-softfloat | amneziawg-tools_*_linux-mips64el-softfloat.tar.gz |
+| riscv64 | amneziawg-tools_*_linux-riscv64.tar.gz |
+| loongarch64 | amneziawg-tools_*_linux-loongarch64.tar.gz |
 
 ### Archive Contents
 
