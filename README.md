@@ -63,8 +63,8 @@ amneziawg-tools_<版本>_linux-<架构>/
 
 - LuCI 插件：https://github.com/Arthur97172/luci-app-amneziawg
 - 上游源码：https://github.com/amnezia-vpn/amneziawg-tools
-- amneziawg-go 编译仓库：https://github.com/Arthur97172/amneziawg-go-build
 - OpenWrt 打包：https://github.com/amnezia-vpn/amneziawg-openwrt
+- amneziawg-go 编译仓库：https://github.com/Arthur97172/amneziawg-go-build
 
 ## 许可证
 

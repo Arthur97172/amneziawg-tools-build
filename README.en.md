@@ -61,8 +61,8 @@ Open **Build amneziawg-tools Core → Run workflow** on GitHub Actions, tick `fo
 
 - LuCI App: https://github.com/Arthur97172/luci-app-amneziawg
 - Upstream source: https://github.com/amnezia-vpn/amneziawg-tools
-- amneziawg-go builder: https://github.com/Arthur97172/amneziawg-go-build
 - OpenWrt packaging: https://github.com/amnezia-vpn/amneziawg-openwrt
+- amneziawg-go builder: https://github.com/Arthur97172/amneziawg-go-build
 
 ## License
 
