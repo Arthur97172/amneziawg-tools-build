@@ -19,7 +19,7 @@
 
 👉 https://github.com/Arthur97172/luci-app-amneziawg
 
-在插件的「概况 → 核心操作」中即可在线更新 amneziawg-tools，无需重新编译固件。
+在插件的「安装部署」中即可在线更新 amneziawg-tools，无需重新编译固件。
 
 ### 功能特点
 
@@ -63,6 +63,7 @@ amneziawg-tools_<版本>_linux-<架构>/
 
 - LuCI 插件：https://github.com/Arthur97172/luci-app-amneziawg
 - 上游源码：https://github.com/amnezia-vpn/amneziawg-tools
+- amneziawg-go 编译仓库：https://github.com/Arthur97172/amneziawg-go-build
 - OpenWrt 打包：https://github.com/amnezia-vpn/amneziawg-openwrt
 
 ## 许可证
